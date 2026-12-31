@@ -1,0 +1,66 @@
+name: Build and Deploy Asmaa Birthday
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Extract ZIP
+        run: |
+          mkdir extracted
+          unzip -q moooej.zip -d extracted
+          PACKAGE_FILE=$(find extracted -name package.json -not -path '*/node_modules/*' -print -quit)
+          test -n "$PACKAGE_FILE" || (echo "package.json not found"; exit 1)
+          echo "PROJECT_DIR=$(dirname "$PACKAGE_FILE")" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            bun install
+          fi
+
+      - name: Build
+        run: |
+          cd "$PROJECT_DIR"
+          bun run build -- --base=/Asmaa-birthdaay/
+
+      - name: Verify output
+        run: |
+          test -f "$PROJECT_DIR/dist/index.html"
+          touch "$PROJECT_DIR/dist/.nojekyll"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.PROJECT_DIR }}/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
